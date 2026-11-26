@@ -1,36 +1,80 @@
-// A working best-site-01 entry (Node 22, standard library only): the site is this directory's app/ folder, plain
-// static files a browser opens at app/index.html (ES modules, CSS, no build step), its content held in its own files:
-// nothing it runs, styles or shows loads over the network. The program hands it in: it copies app/ and screenshots/
-// from beside this file to /output and writes /output/dossier.json, the summary the judge reads (your screenshots, the
-// first load's files and bytes, and your source), with the vendored make.fun library. Leave vendor/makefun-frontend.ts
-// as it is: the scorer requires dossier.json to be byte for byte what its own copy writes.
+// NationLens — dossier builder.
 //
-// A starting point, not a winner: a plain recipe collection, a list of recipes and a page for each. Build the site the
-// brief asks for in app/ (its content, ease of use, a phone layout, its look), put 3 or 4 PNG or JPEG screenshots of
-// it running in screenshots/ (the first by name is the cover; one may be a 390 x 844 phone view; shots.json says which
-// views this starter's were taken of), and run it.
+// The finished site lives in app/ and its captures in screenshots/, both
+// beside this file. This program stages copies of them in the output
+// directory and asks the kit library to describe the staged copy as the
+// dossier the scorer compares against:
 //
-// Serve it locally with `node serve.ts`, then open http://localhost:8080.
-// Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+//   MAKEFUN_OUTPUT_DIR=out node main.ts
+//
+// With no MAKEFUN_OUTPUT_DIR set it writes to /output. Node 22, standard
+// library only; the only project code it pulls in is the kit library under
+// vendor/.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-frontend.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+// Where this file lives: app/ and screenshots/ sit beside it.
+const projectRoot = dirname(fileURLToPath(import.meta.url));
+const appDir = join(projectRoot, 'app');
+const shotsDir = join(projectRoot, 'screenshots');
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'app'), join(out, 'app'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+// The scorer's caps for this bounty: how much source text the dossier may
+// hold, how many screenshots and how big each may be, and how big app/ may
+// be in files and bytes.
+const dossierCaps = {
+  text_max_bytes: 163840,
+  screenshots: { max: 4, max_bytes: 262144 },
+  app_max_files: 993,
+  app_max_bytes: 16777216,
+};
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-// scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files and directories in app/ or
-// 16 MiB of app files: app/ counts beside /output's own 1000-entry cap, its screenshots/ and dossier.json).
-writeFileSync(
-  join(out, 'dossier.json'),
-  buildDossier(out, { text_max_bytes: 163840, screenshots: { max: 4, max_bytes: 262144 }, app_max_files: 993, app_max_bytes: 16777216 }),
-);
+const outDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
+
+// Copy a directory tree file by file, so the staged copy is exactly what
+// sits beside this file (plain files and directories only — a link or a
+// special file stops the build instead of being staged silently).
+function stageTree(from: string, to: string): number {
+  mkdirSync(to, { recursive: true });
+  let copied = 0;
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const src = join(from, entry.name);
+    const dst = join(to, entry.name);
+    if (entry.isDirectory()) {
+      copied += stageTree(src, dst);
+    } else if (entry.isFile()) {
+      copyFileSync(src, dst);
+      copied++;
+    } else {
+      throw new Error(`refusing to stage ${src}: not a plain file or directory`);
+    }
+  }
+  return copied;
+}
+
+function main(): void {
+  if (!existsSync(appDir)) throw new Error(`no app/ beside main.ts (looked in ${appDir})`);
+  if (!existsSync(shotsDir)) throw new Error(`no screenshots/ beside main.ts (looked in ${shotsDir})`);
+  const shots = readdirSync(shotsDir).filter((n) => /\.(png|jpe?g)$/i.test(n));
+  if (shots.length === 0) throw new Error('screenshots/ holds no PNG or JPEG capture');
+  console.log(`staging ${shots.length} screenshot(s): ${shots.join(', ')}`);
+
+  mkdirSync(outDir, { recursive: true });
+  const appFiles = stageTree(appDir, join(outDir, 'app'));
+  const shotFiles = stageTree(shotsDir, join(outDir, 'screenshots'));
+  console.log(`staged ${appFiles} app file(s) and ${shotFiles} screenshot(s) into ${outDir}`);
+
+  const dossier = Buffer.from(buildDossier(outDir, dossierCaps));
+  const dossierPath = join(outDir, 'dossier.json');
+  writeFileSync(dossierPath, dossier);
+  console.log(`wrote ${dossierPath} (${dossier.length.toLocaleString('en-US')} bytes)`);
+}
+
+try {
+  main();
+} catch (err) {
+  console.error(`dossier build failed: ${(err as Error).message}`);
+  process.exit(1);
+}

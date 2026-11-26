@@ -26,6 +26,15 @@ function seriesPoints(key) {
   const s = NL.series[key];
   return s.years.map((y, i) => ({ x: y, y: s.values[i] }));
 }
+// The caption stamped under a chart: the series' last year, its source and
+// the site-wide last-checked date, all straight from data.js.
+function chartCaption(key) {
+  const s = NL.series[key];
+  return 'Data to ' + s.years[s.years.length - 1] + ' · ' + s.source + ' · Last updated ' + NL.meta.updated;
+}
+function updatedNote(text) {
+  return text + ' · Last updated ' + NL.meta.updated;
+}
 function drawAfterRender() {
   // Charts are drawn once the new DOM is in place; also redraw on resize.
   if (Views._redraw) Views._redraw();
@@ -59,8 +68,8 @@ Views.overview = function (root) {
     '</ul><p style="margin-top:14px"><a href="#/data">Explore the data yourself &rarr;</a></p></div>' +
     '</div>';
   Views._redraw = function () {
-    Charts.line(document.getElementById('ov-gdp'), seriesPoints('gdp'));
-    Charts.bars(document.getElementById('ov-pop'), seriesPoints('population'));
+    Charts.line(document.getElementById('ov-gdp'), seriesPoints('gdp'), { caption: chartCaption('gdp') });
+    Charts.bars(document.getElementById('ov-pop'), seriesPoints('population'), { caption: chartCaption('population') });
   };
   drawAfterRender();
 };
@@ -89,9 +98,9 @@ Views.population = function (root) {
     '<div class="card"><div class="chart-title">Population growth, 2015–2024</div>' +
     '<canvas id="pop-trend" height="260"></canvas>' + srcLine(NL.series.population.source) + '</div>';
   Views._redraw = function () {
-    Charts.hbars(document.getElementById('pop-age'), NL.ageGroups);
-    Charts.donut(document.getElementById('pop-urban'), NL.urbanRural, { center: '40%', centerSub: 'urban' });
-    Charts.line(document.getElementById('pop-trend'), seriesPoints('population'));
+    Charts.hbars(document.getElementById('pop-age'), NL.ageGroups, { caption: updatedNote('Age structure, 2024 estimate · UN World Population Prospects') });
+    Charts.donut(document.getElementById('pop-urban'), NL.urbanRural, { center: '40%', centerSub: 'urban', caption: updatedNote('Urban 40%, rural 60% · World Bank WDI, 2023') });
+    Charts.line(document.getElementById('pop-trend'), seriesPoints('population'), { caption: chartCaption('population') });
   };
   drawAfterRender();
 };
@@ -130,9 +139,9 @@ Views.economy = function (root) {
     '<p class="src">Sources: Export Promotion Bureau; Bangladesh Bank; BBS. “~” marks a rounded estimate.</p></div>' +
     '</div>';
   Views._redraw = function () {
-    Charts.line(document.getElementById('ec-gdp'), seriesPoints('gdp'));
-    Charts.donut(document.getElementById('ec-sectors'), NL.sectors, { center: '52%', centerSub: 'services' });
-    Charts.bars(document.getElementById('ec-growth'), NL.gdpGrowth.years.map((y, i) => ({ x: 'FY' + String(y).slice(2), y: NL.gdpGrowth.values[i] })), { color: '#2e8b85' });
+    Charts.line(document.getElementById('ec-gdp'), seriesPoints('gdp'), { caption: chartCaption('gdp') });
+    Charts.donut(document.getElementById('ec-sectors'), NL.sectors, { center: '52%', centerSub: 'services', caption: updatedNote('Sector shares, 2023 · Bangladesh Bureau of Statistics') });
+    Charts.bars(document.getElementById('ec-growth'), NL.gdpGrowth.years.map((y, i) => ({ x: 'FY' + String(y).slice(2), y: NL.gdpGrowth.values[i] })), { color: '#2e8b85', caption: updatedNote('Real GDP growth, FY2019–FY2024 · BBS national accounts') });
   };
   drawAfterRender();
 };
@@ -160,8 +169,8 @@ Views.people = function (root) {
     '<p>Infant mortality — 21 deaths per 1,000 live births in 2023 — has fallen by more than half since 2000. Primary school enrolment is near-universal at 98%, and the fertility rate has fallen to about 2.0 births per woman, around replacement level. Electricity now reaches about 99% of the population, and there are about 190 million mobile subscriptions for 174 million people.</p>' +
     '<p class="src">Sources: World Bank WDI; UNESCO Institute for Statistics; BBS; BTRC.</p></div>';
   Views._redraw = function () {
-    Charts.line(document.getElementById('pe-life'), seriesPoints('lifeExpectancy'));
-    Charts.bars(document.getElementById('pe-lit'), seriesPoints('literacy'), { color: '#2e8b85' });
+    Charts.line(document.getElementById('pe-life'), seriesPoints('lifeExpectancy'), { caption: chartCaption('lifeExpectancy') });
+    Charts.bars(document.getElementById('pe-lit'), seriesPoints('literacy'), { color: '#2e8b85', caption: chartCaption('literacy') });
   };
   drawAfterRender();
 };
@@ -190,7 +199,8 @@ Views.regions = function (root) {
     '<p class="src">Source: BBS, Population and Housing Census 2022. Density = population ÷ area.</p></div>';
   Views._redraw = function () {
     Charts.bars(document.getElementById('rg-bars'),
-      rows.map(r => ({ x: r.name.slice(0, 4) + '.', y: r.population })));
+      rows.map(r => ({ x: r.name.slice(0, 4) + '.', y: r.population })),
+      { caption: updatedNote('Population by division, 2022 Census · Bangladesh Bureau of Statistics') });
   };
   drawAfterRender();
 
@@ -274,8 +284,8 @@ Views.data = function (root) {
       '<tr><td>' + p.x + '</td><td class="num">' + (p.y === null ? 'not published' : p.y.toLocaleString('en-US')) + '</td></tr>').join('') ||
       '<tr><td colspan="2" class="muted">No data in this range — widen the years.</td></tr>';
     const canvas = document.getElementById('dx-chart');
-    if (chartType === 'line') Charts.line(canvas, rows, { height: 280 });
-    else Charts.bars(canvas, rows, { height: 280 });
+    if (chartType === 'line') Charts.line(canvas, rows, { height: 280, caption: chartCaption(indSel.value) });
+    else Charts.bars(canvas, rows, { height: 280, caption: chartCaption(indSel.value) });
   }
   function swapYearsIfNeeded() {
     if (Number(fromSel.value) > Number(toSel.value)) {

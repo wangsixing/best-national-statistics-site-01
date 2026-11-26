@@ -38,6 +38,20 @@ function niceMax(v) {
   return nf * p;
 }
 
+// A visible "last updated" line under a chart: keeps the canvas's next
+// sibling as a caption paragraph (creating it the first time a chart asks
+// for one) so the data's year and source stay attached to the figure.
+function stampCaption(canvas, text) {
+  if (!canvas || !canvas.parentElement || !text) return;
+  let note = canvas.nextElementSibling;
+  if (!note || !note.classList || !note.classList.contains('chart-caption')) {
+    note = document.createElement('p');
+    note.className = 'chart-caption';
+    canvas.after(note);
+  }
+  note.textContent = text;
+}
+
 function drawAxes(ctx, box, yMax, yTicks, xLabels) {
   ctx.strokeStyle = Charts.GRID;
   ctx.fillStyle = Charts.MUTED;
@@ -118,6 +132,7 @@ Charts.line = function (canvas, points, opts) {
     ctx.textBaseline = 'bottom';
     ctx.fillText(fmt(last.y), Math.min(px(points.length - 1) - 24, box.x + box.w - 40), py(last.y) - 8);
   }
+  if (o.caption) stampCaption(canvas, o.caption);
 };
 
 // Vertical bar chart.
@@ -148,6 +163,7 @@ Charts.bars = function (canvas, points, opts) {
       ctx.fillText(fmt(p.y), x + bw / 2, y - 4);
     }
   });
+  if (o.caption) stampCaption(canvas, o.caption);
 };
 
 // Donut chart with a centre label. parts: [{label, value, color}].
@@ -177,6 +193,7 @@ Charts.donut = function (canvas, parts, opts) {
   ctx.fillStyle = Charts.MUTED;
   ctx.font = '12px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.fillText(o.centerSub || '', cx, cy + 14);
+  if (o.caption) stampCaption(canvas, o.caption);
 };
 
 // Horizontal bar list (e.g. age structure). parts: [{label, value}].
@@ -203,4 +220,5 @@ Charts.hbars = function (canvas, parts, opts) {
     ctx.textAlign = 'left';
     ctx.fillText(p.value + '%', bx + bw + 8, y + 14);
   });
+  if (o.caption) stampCaption(canvas, o.caption);
 };
